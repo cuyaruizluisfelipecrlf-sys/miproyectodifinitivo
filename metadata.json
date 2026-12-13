@@ -1,0 +1,6 @@
+{
+  "name": "AURA PETS — Diseño Minimalista para Mascotas",
+  "description": "Tienda minimalista de productos arquitectónicos y esenciales premium para mascotas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

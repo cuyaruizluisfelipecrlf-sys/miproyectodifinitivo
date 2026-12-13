@@ -1,0 +1,229 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'pointsBalance',
+          'totalSpentSoles',
+          'ordersCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'pointsBalance',
+          'totalSpentSoles',
+          'ordersCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.pointsBalance is int && data.pointsBalance >= 0 && data.pointsBalance <= 1000000
+        && data.totalSpentSoles is number && data.totalSpentSoles >= 0 && data.totalSpentSoles <= 3000000
+        && data.ordersCount is int && data.ordersCount >= 0 && data.ordersCount <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data, userId, orderId) {
+      return data.keys().hasAll([
+          'orderId',
+          'userId',
+          'customerName',
+          'customerPhone',
+          'customerAddress',
+          'customerPostal',
+          'itemLines',
+          'subtotalSoles',
+          'shippingSoles',
+          'totalSoles',
+          'pointsEarned',
+          'trackingStatus',
+          'trackingCode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId',
+          'userId',
+          'customerName',
+          'customerPhone',
+          'customerAddress',
+          'customerPostal',
+          'itemLines',
+          'subtotalSoles',
+          'shippingSoles',
+          'totalSoles',
+          'pointsEarned',
+          'trackingStatus',
+          'trackingCode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.orderId is string && data.orderId == orderId && data.orderId.size() <= 40 && data.orderId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && data.customerPhone is string && data.customerPhone.size() >= 3 && data.customerPhone.size() <= 40
+        && data.customerAddress is string && data.customerAddress.size() >= 3 && data.customerAddress.size() <= 200
+        && data.customerPostal is string && data.customerPostal.size() >= 2 && data.customerPostal.size() <= 80
+        && data.itemLines is list && data.itemLines.size() >= 1 && data.itemLines.size() <= 20 && data.itemLines[0] is string
+        && data.subtotalSoles is number && data.subtotalSoles > 0 && data.subtotalSoles <= 100000
+        && data.shippingSoles is number && data.shippingSoles >= 0 && data.shippingSoles <= 500
+        && data.totalSoles is number && data.totalSoles > 0 && data.totalSoles <= 100500
+        && data.pointsEarned is int && data.pointsEarned >= 0 && data.pointsEarned <= (data.totalSoles / 3 + 1)
+        && data.trackingStatus is string && data.trackingStatus in ['confirmado', 'preparando', 'en_ruta', 'entregado']
+        && data.trackingCode is string && data.trackingCode.size() >= 4 && data.trackingCode.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportTicket(data, userId, ticketId) {
+      return data.keys().hasAll([
+          'ticketId',
+          'userId',
+          'orderId',
+          'category',
+          'subject',
+          'message',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ticketId',
+          'userId',
+          'orderId',
+          'category',
+          'subject',
+          'message',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ticketId is string && data.ticketId == ticketId && data.ticketId.size() <= 64 && data.ticketId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.orderId is string && data.orderId.size() <= 40
+        && data.category is string && data.category in ['pedido', 'producto', 'envio', 'puntos', 'otro']
+        && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 120
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 1000
+        && data.status is string && data.status in ['abierto', 'en_revision', 'resuelto']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().pointsBalance == 0
+        && incoming().totalSpentSoles == 0
+        && incoming().ordersCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'totalSpentSoles', 'ordersCount', 'updatedAt'])
+            && incoming().pointsBalance >= existing().pointsBalance
+            && incoming().totalSpentSoles >= existing().totalSpentSoles
+            && incoming().ordersCount == existing().ordersCount + 1
+            && (incoming().pointsBalance - existing().pointsBalance) <= ((incoming().totalSpentSoles - existing().totalSpentSoles) / 3 + 1)
+          )
+        );
+      allow delete: if false;
+
+      match /orders/{orderId} {
+        allow get: if isValidId(userId) && isValidId(orderId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(orderId)
+          && isOwner(userId)
+          && isValidOrder(incoming(), userId, orderId)
+          && incoming().trackingStatus == 'confirmado'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(orderId)
+          && isOwner(userId)
+          && isValidOrder(incoming(), userId, orderId)
+          && incoming().orderId == existing().orderId
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().trackingStatus != 'entregado'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['trackingStatus', 'updatedAt'])
+          && (
+            (existing().trackingStatus == 'confirmado' && incoming().trackingStatus in ['preparando', 'en_ruta', 'entregado'])
+            || (existing().trackingStatus == 'preparando' && incoming().trackingStatus in ['en_ruta', 'entregado'])
+            || (existing().trackingStatus == 'en_ruta' && incoming().trackingStatus == 'entregado')
+          );
+        allow delete: if false;
+      }
+
+      match /supportTickets/{ticketId} {
+        allow get: if isValidId(userId) && isValidId(ticketId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(ticketId)
+          && isOwner(userId)
+          && isValidSupportTicket(incoming(), userId, ticketId)
+          && incoming().status == 'abierto'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(ticketId)
+          && isOwner(userId)
+          && isValidSupportTicket(incoming(), userId, ticketId)
+          && incoming().ticketId == existing().ticketId
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status != 'resuelto'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && incoming().status == 'resuelto';
+        allow delete: if false;
+      }
+    }
+  }
+}
